@@ -1,0 +1,115 @@
+-- Combined Script: Auto-Roll + Movable Crosshair
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local TextChatService = game:GetService("TextChatService")
+local LocalPlayer = Players.LocalPlayer
+
+-- [[ CONFIGURATION ]]
+local REMOTE_PATH = game:GetService("ReplicatedStorage"):WaitForChild("Roll")
+local ROLL_DELAY = 1 
+local TARGET_AURA = "Nanotech" 
+local autoEnabled = false
+
+-- [[ CROSSHAIR & MOUSE LOCK ]]
+local crosshairGui = Instance.new("ScreenGui")
+crosshairGui.Name = "UniversalCrosshair"
+crosshairGui.IgnoreGuiInset = true
+crosshairGui.ResetOnSpawn = false
+crosshairGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+local crosshair = Instance.new("Frame")
+crosshair.Size = UDim2.new(0, 6, 0, 6) -- Slightly larger for visibility
+crosshair.Position = UDim2.new(0.5, 0, 0.5, 0)
+crosshair.AnchorPoint = Vector2.new(0.5, 0.5)
+crosshair.BackgroundColor3 = Color3.new(1, 0, 0)
+crosshair.BorderSizePixel = 0
+crosshair.Parent = crosshairGui
+
+UserInputService.MouseIconEnabled = false
+
+-- Logic to handle both PC Lock and Mobile Moving
+RunService.RenderStepped:Connect(function()
+    if not UserInputService.TouchEnabled then
+        -- Keep centered for PC
+        UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+        crosshair.Position = UDim2.new(0.5, 0, 0.5, 0)
+    end
+end)
+
+-- Mobile Move Logic
+UserInputService.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement then
+        if UserInputService.TouchEnabled then
+            crosshair.Position = UDim2.new(0, input.Position.X, 0, input.Position.Y)
+        end
+    end
+end)
+
+-- [[ UI CREATION ]]
+local ScreenGui = Instance.new("ScreenGui", game:GetService("CoreGui"))
+local ToggleButton = Instance.new("TextButton", ScreenGui)
+
+ToggleButton.Size = UDim2.new(0, 200, 0, 50)
+ToggleButton.Position = UDim2.new(0.5, -100, 0.1, 0)
+ToggleButton.BackgroundColor3 = Color3.fromRGB(200, 0, 0)
+ToggleButton.Text = "Auto Roll: OFF"
+ToggleButton.TextColor3 = Color3.new(1, 1, 1)
+ToggleButton.Font = Enum.Font.SourceSansBold
+ToggleButton.TextSize = 20
+
+-- [[ LOGIC ]]
+ToggleButton.MouseButton1Click:Connect(function()
+    autoEnabled = not autoEnabled
+    ToggleButton.Text = autoEnabled and "Auto Roll: ON" or "Auto Roll: OFF"
+    ToggleButton.BackgroundColor3 = autoEnabled and Color3.fromRGB(0, 200, 0) or Color3.fromRGB(200, 0, 0)
+end)
+
+local function checkMessage(messageText)
+    if string.find(messageText, "SERVER") and string.find(messageText, TARGET_AURA) then
+        autoEnabled = false
+        ToggleButton.Text = "STOPPED: " .. TARGET_AURA
+        ToggleButton.BackgroundColor3 = Color3.fromRGB(255, 165, 0)
+        warn("Target reached! Auto-roll disabled.")
+    end
+end
+
+-- Chat Listeners
+TextChatService.OnIncomingMessage = function(message)
+    if message.Text then checkMessage(message.Text) end
+    return nil
+end
+LocalPlayer.Chatted:Connect(checkMessage)
+
+-- Auto-Loop
+task.spawn(function()
+    while true do
+        if autoEnabled then
+            REMOTE_PATH:FireServer()
+        end
+        task.wait(ROLL_DELAY)
+    end
+end)
+
+-- [[ DRAGGABLE UI LOGIC FOR BUTTON ]]
+local dragging, dragInput, dragStart, startPos
+ToggleButton.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = ToggleButton.Position
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) and dragging then
+        local delta = input.Position - dragStart
+        ToggleButton.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
+    end
+end)
